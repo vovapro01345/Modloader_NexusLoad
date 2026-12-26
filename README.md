@@ -92,6 +92,8 @@ Then launch `start-nexus.sh` from the game folder.
 
 The installer does not rebuild MRE. The matching game build must already be present. See [the MRE integration note](docs/mre-integration.md) before building a custom MRE source checkout.
 
+To publish the project page, open **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions** once, and save. The Pages workflow then publishes `docs/` automatically on updates to `main`.
+
 ## Writing a Rust plugin
 
 A plugin is a `cdylib` that exports `nexus_abi` and one or more callbacks. The example in `example-mod/` is the canonical starting point.
