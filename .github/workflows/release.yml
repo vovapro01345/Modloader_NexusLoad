@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build release (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            asset: windows-x86_64
+          - os: ubuntu-latest
+            asset: linux-x86_64
+          - os: macos-latest
+            asset: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build --release --workspace
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item target/release/nexusload.dll package/
+          Copy-Item target/release/example_mod.dll package/
+          Copy-Item README.md package/
+          Compress-Archive -Path package/* -DestinationPath "NexusLoad-${{ matrix.asset }}.zip" -Force
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p package
+          cp target/release/libnexusload.* package/
+          cp target/release/libexample_mod.* package/
+          cp README.md package/
+          zip -r "NexusLoad-${{ matrix.asset }}.zip" package
+      - name: Upload archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: NexusLoad-${{ matrix.asset }}
+          path: NexusLoad-${{ matrix.asset }}.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download platform archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: NexusLoad-*
+          path: release-assets
+          merge-multiple: true
+      - name: Create release and attach archives
+        uses: softprops/action-gh-release@v3.0.5
+        with:
+          generate_release_notes: true
+          files: release-assets/*.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

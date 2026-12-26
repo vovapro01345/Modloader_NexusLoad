@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d18">
+  <meta name="description" content="NexusLoad — native mod loader for Minecraft Rust Edition 0.13.">
+  <title>NexusLoad — Mods for MRE</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080d18;
+      --panel: rgba(18, 29, 49, .78);
+      --line: rgba(140, 171, 220, .16);
+      --text: #eef4ff;
+      --muted: #9badc9;
+      --blue: #66a8ff;
+      --cyan: #66e0db;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(800px 500px at 85% -10%, rgba(52, 121, 218, .24), transparent 70%),
+        radial-gradient(700px 500px at -10% 30%, rgba(44, 197, 194, .10), transparent 65%),
+        var(--bg);
+      color: var(--text);
+      font: 16px/1.65 Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif;
+    }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { color: #a9ceff; }
+    .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 22px 0; }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; letter-spacing: .04em; }
+    .logo {
+      width: 40px; height: 40px; border-radius: 13px;
+      display: grid; place-items: center; color: #06101d; font-weight: 950;
+      background: linear-gradient(140deg, var(--cyan), var(--blue));
+      box-shadow: 0 8px 30px rgba(68, 160, 240, .28);
+    }
+    nav { display: flex; flex-wrap: wrap; gap: 22px; color: var(--muted); font-size: 14px; }
+    .hero { padding: 105px 0 80px; max-width: 800px; }
+    .eyebrow { color: var(--cyan); text-transform: uppercase; letter-spacing: .18em; font-weight: 750; font-size: 12px; }
+    h1 { font-size: clamp(48px, 8vw, 84px); line-height: .98; letter-spacing: -.065em; margin: 18px 0 24px; }
+    h1 span { color: var(--blue); }
+    .lead { max-width: 690px; color: var(--muted); font-size: 19px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+    .btn { display: inline-flex; padding: 12px 18px; border-radius: 12px; font-weight: 750; border: 1px solid var(--line); }
+    .primary { color: #05111e; background: linear-gradient(120deg, var(--cyan), var(--blue)); border: 0; }
+    .secondary { color: var(--text); background: rgba(255,255,255,.035); }
+    .status { display: inline-flex; align-items: center; gap: 9px; color: #b6c8e5; border: 1px solid var(--line); background: rgba(255,255,255,.035); padding: 7px 12px; border-radius: 999px; font-size: 13px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #64d5a5; box-shadow: 0 0 14px #64d5a5; }
+    section { padding: 55px 0; }
+    h2 { font-size: 30px; letter-spacing: -.035em; margin: 0 0 10px; }
+    .sub { margin: 0 0 26px; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .card { border: 1px solid var(--line); border-radius: 18px; background: var(--panel); padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,.12); }
+    .card h3 { margin: 0 0 8px; font-size: 18px; }
+    .card p { color: var(--muted); margin: 0; }
+    .icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 11px; background: rgba(102,168,255,.12); color: var(--cyan); margin-bottom: 16px; }
+    .wide { display: grid; grid-template-columns: 1.2fr .8fr; gap: 16px; }
+    pre { overflow: auto; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: #050912; color: #d7e8ff; }
+    code { font: 13px/1.7 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .pill { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #ffd58a; }
+    footer { border-top: 1px solid var(--line); padding: 28px 0 44px; margin-top: 40px; color: var(--muted); font-size: 13px; }
+    @media (max-width: 760px) {
+      header { align-items: flex-start; gap: 18px; flex-direction: column; }
+      .hero { padding: 70px 0 50px; }
+      .grid, .wide { grid-template-columns: 1fr; }
+      nav { gap: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand"><div class="logo">N</div><span>NEXUSLOAD</span></div>
+      <nav>
+        <a href="#features">Features</a>
+        <a href="#install">Install</a>
+        <a href="#rhai">Rhai</a>
+        <a href="https://github.com/vovapro01345/Modloader_NexusLoad">GitHub</a>
+      </nav>
+    </header>
+    <main>
+      <div class="hero">
+        <div class="status"><span class="dot"></span> Built for Minecraft Rust Edition 0.13</div>
+        <p class="eyebrow">A modding layer for MRE</p>
+        <h1>Make MRE<br><span>your own.</span></h1>
+        <p class="lead">NexusLoad adds a simple native plugin system to Minecraft Rust Edition. Load Rust mods, manage them from the in-game MODS page, and build on a small shared API.</p>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/vovapro01345/Modloader_NexusLoad/releases/latest">Download latest release ↗</a>
+          <a class="btn secondary" href="https://github.com/vovapro01345/Modloader_NexusLoad">View source ↗</a>
+        </div>
+      </div>
+      <section id="features">
+        <h2>Small core. Extendable game.</h2>
+        <p class="sub">The loader handles discovery and callbacks; plugins implement only the features they need.</p>
+        <div class="grid">
+          <article class="card"><div class="icon">01</div><h3>Native Rust plugins</h3><p>Build mods as dynamic libraries and place them in the game's mods folder.</p></article>
+          <article class="card"><div class="icon">02</div><h3>In-game manager</h3><p>Open MODS in the main menu to inspect plugins and change their enabled state.</p></article>
+          <article class="card"><div class="icon">03</div><h3>Shared ABI</h3><p>A versioned C interface connects the loader, plugins and MRE host functions.</p></article>
+        </div>
+      </section>
+      <section id="install">
+        <h2>Get started</h2>
+        <p class="sub">Build the loader, then install it into an existing MRE 0.13 distribution.</p>
+        <div class="wide">
+          <div class="card">
+            <h3>Windows</h3>
+            <pre><code>install.bat "C:\path\to\dist\MinecraftRust"</code></pre>
+            <h3>Linux / macOS</h3>
+            <pre><code>./install.sh "/path/to/dist/MinecraftRust"</code></pre>
+            <p>Run the generated start-nexus script from the game folder.</p>
+          </div>
+          <div class="card">
+            <h3>Build requirements</h3>
+            <p>MRE 0.13, Cargo, and a game build exporting <code>mre_extend</code> and <code>mre_main</code>. Native plugins run with the current user's permissions.</p>
+            <p style="margin-top:16px"><a href="mre-integration.md">Read MRE integration notes →</a></p>
+          </div>
+        </div>
+      </section>
+      <section id="rhai">
+        <h2>Choose your mod language</h2>
+        <div class="grid">
+          <article class="card"><div class="icon">R</div><h3>Rust</h3><p>Available now. Native plugins use the shared Nexus ABI.</p></article>
+          <article class="card"><div class="icon">Rh</div><h3>Rhai scripts</h3><p><span class="pill">In development</span><br>Script mod support is planned. Rhai scripts are not executed in the current release.</p></article>
+          <article class="card"><div class="icon">API</div><h3>Host API</h3><p>The API is versioned so future script callbacks can follow the same capability boundaries.</p></article>
+        </div>
+        <p style="margin-top:18px"><a href="rhai-roadmap.md">Follow the Rhai roadmap →</a></p>
+      </section>
+    </main>
+    <footer>
+      <div>NexusLoad · Open source under the MIT license · Minecraft Rust Edition 0.13</div>
+      <div style="margin-top:6px"><a href="https://github.com/vovapro01345/Modloader_NexusLoad">GitHub repository</a></div>
+    </footer>
+  </div>
+</body>
+</html>

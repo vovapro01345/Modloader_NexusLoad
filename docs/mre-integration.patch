@@ -1,0 +1,10 @@
+--- a/crates/client/src/lib.rs
++++ b/crates/client/src/lib.rs
+@@
+ mod menu;
+ mod extension;
++
++// Make the extension entry point explicit at the cdylib crate root.
++// The symbol name and ABI remain defined in extension.rs / mc-api.
++pub use extension::mre_extend;
+ mod mobs;

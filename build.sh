@@ -1,6 +1,7 @@
-#!/bin/sh
-set -e
+#!/usr/bin/env sh
+set -eu
 cd "$(dirname "$0")"
-cargo build --release
-cp target/release/libnexusload.so ../dist/MinecraftRust/libraries/
-cp target/release/libexample_mod.so ../dist/MinecraftRust/mods/
+cargo build --release --workspace
+printf '\nNexusLoad build complete:\n'
+printf '  target/release/libnexusload.so (Linux)\n'
+printf '  target/release/libexample_mod.so (Linux)\n'

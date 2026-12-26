@@ -2,10 +2,11 @@
 name = "nexusload"
 version = "1.0.0"
 edition = "2021"
+license = "MIT"
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-mc-modapi = { path = "../../crates/modapi" }
+mc-api = { path = "../api" }
 libloading = "0.8"
