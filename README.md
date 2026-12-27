@@ -9,6 +9,8 @@ It adds a `MODS` entry to the game's menu, loads native plugin libraries from th
   ·
   <a href="https://vovapro01345.github.io/Modloader_NexusLoad/"><strong>Project page</strong></a>
   ·
+  <a href="docs/api.md"><strong>Plugin API reference</strong></a>
+  ·
   <a href="docs/rhai-roadmap.md"><strong>Rhai roadmap</strong></a>
 </p>
 
@@ -19,9 +21,11 @@ It adds a `MODS` entry to the game's menu, loads native plugin libraries from th
 
 - Native Rust plugins built as dynamic libraries.
 - A shared, versioned C ABI in `api/`.
+- A safe, ergonomic Rust facade for the current game API: world blocks, player position, item grants, and messages.
+- Typed block events and stable callback signatures.
 - Automatic plugin discovery in `mods/`.
 - A `MODS` menu page with enable/disable state.
-- Plugin callbacks: initialization, game tick, block break and block place events.
+- UTF-8-safe menu text and safer mod-state file updates.
 - Windows, Linux and macOS build workflows.
 - Automatic release archives when a `v*` tag is pushed.
 
@@ -30,11 +34,12 @@ It adds a `MODS` entry to the game's menu, loads native plugin libraries from th
 ## Repository layout
 
 ```text
-api/                 Shared MRE/NexusLoad C ABI (ABI 2)
+api/                 Shared MRE/NexusLoad C ABI and safe Rust API (ABI 2)
 loader/              NexusLoad cdylib loaded by mre-run
-example-mod/         Example native plugin
+example-mod/         Example native plugin using the high-level API
+resourcepacks/       Standalone Minecraft Java resource-pack example
+docs/                Project page, API reference, integration notes and roadmap
 .github/workflows/   CI, release builds and GitHub Pages deployment
-docs/                Project page, integration notes and roadmap
 build.bat / build.sh Build NexusLoad and the example plugin
 install.bat / .sh    Install into an existing MRE game folder
 ```
@@ -92,8 +97,6 @@ Then launch `start-nexus.sh` from the game folder.
 
 The installer does not rebuild MRE. The matching game build must already be present. See [the MRE integration note](docs/mre-integration.md) before building a custom MRE source checkout.
 
-To publish the project page, open **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions** once, and save. The Pages workflow then publishes `docs/` automatically on updates to `main`.
-
 ## Writing a Rust plugin
 
 A plugin is a `cdylib` that exports `nexus_abi` and one or more callbacks. The example in `example-mod/` is the canonical starting point.
@@ -115,6 +118,8 @@ Optional exports:
 | `nexus_tick` | `unsafe extern "C" fn(*const Host, f32)` | Called each game tick |
 | `nexus_event` | `unsafe extern "C" fn(*const Host, u32, i32, i32, i32, u8)` | Called for supported block events |
 
+The high-level API is available as `host.api()`. It exposes `world()`, `player()`, `inventory()`, and `message()`. See [docs/api.md](docs/api.md) for full signatures, examples, ABI rules, and current limitations.
+
 The current event constants are `EVENT_BREAK = 1` and `EVENT_PLACE = 2`. The plugin receives a temporary `Host` pointer; do not retain it after a callback returns.
 
 On Windows, put `.dll` plugins in `mods/`. On Linux use `.so`; on macOS use `.dylib`. The plugin filename (without extension) is its display name in the MODS page.
@@ -122,6 +127,12 @@ On Windows, put `.dll` plugins in `mods/`. On Linux use `.so`; on macOS use `.dy
 ## Enabling and disabling plugins
 
 Open **MODS** in the MRE main menu and select a plugin. Its enabled/disabled state is stored in `mods/disabled.txt`. Restart the game for the change to take effect.
+
+## X-ray resource pack example
+
+A standalone [Nexus Xray pack](resourcepacks/nexus-xray-26.4/) is included for **Minecraft Java 26.4**. It uses standard Java resource-pack paths and makes common underground terrain textures transparent while leaving ore textures unchanged.
+
+This is **not loaded by NexusLoad**. The loader currently has no resource-pack callback, and MRE 0.13's resource-pack format is not present in this repository. Do not assume the Java pack will work in MRE without a matching game-side resource-pack implementation.
 
 ## Releases and automated builds
 

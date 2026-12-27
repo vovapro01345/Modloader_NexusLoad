@@ -18,6 +18,7 @@ type MainFn = extern "C" fn() -> i32;
 const DISABLED_FILE: &str = "mods/disabled.txt";
 
 struct LoadedMod {
+    name: String,
     init: Option<InitFn>,
     tick: Option<TickFn>,
     event: Option<EventFn>,
@@ -36,33 +37,79 @@ fn mod_files() -> Vec<(String, PathBuf)> {
     let mut found = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.extension().is_some_and(|ext| ext == std::env::consts::DLL_EXTENSION) {
+        let is_library = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case(std::env::consts::DLL_EXTENSION));
+
+        if is_library {
             if let Some(name) = path.file_stem().and_then(|name| name.to_str()) {
                 found.push((name.to_owned(), path));
             }
         }
     }
 
-    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
     found
+}
+
+fn parse_disabled(contents: &str) -> Vec<String> {
+    let mut names: Vec<String> = contents
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 fn disabled_mods() -> Vec<String> {
     fs::read_to_string(DISABLED_FILE)
+        .map(|contents| parse_disabled(&contents))
         .unwrap_or_default()
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned)
-        .collect()
 }
 
-/// Copy at most `cap` bytes to an MRE-owned output buffer.
+fn save_disabled_mods(disabled: &[String]) -> Result<(), std::io::Error> {
+    fs::create_dir_all("mods")?;
+    let mut names = disabled.to_vec();
+    names.sort();
+    names.dedup();
+
+    let temporary = format!("{DISABLED_FILE}.tmp");
+    let contents = if names.is_empty() {
+        String::new()
+    } else {
+        format!("{}\n", names.join("\n"))
+    };
+    fs::write(&temporary, contents)?;
+
+    match fs::rename(&temporary, DISABLED_FILE) {
+        Ok(()) => Ok(()),
+        Err(first_error) => {
+            // Windows does not replace an existing destination during rename.
+            if Path::new(DISABLED_FILE).exists() {
+                fs::remove_file(DISABLED_FILE)?;
+                fs::rename(&temporary, DISABLED_FILE)
+            } else {
+                Err(first_error)
+            }
+        }
+    }
+}
+
+/// Copy text to an MRE-owned output buffer without splitting a UTF-8 character.
 unsafe fn write_text(text: &str, out: *mut u8, cap: usize) -> usize {
     if out.is_null() || cap == 0 {
         return 0;
     }
-    let length = text.len().min(cap);
+
+    let mut length = text.len().min(cap);
+    while !text.is_char_boundary(length) {
+        length -= 1;
+    }
+
     // SAFETY: the MRE extension ABI gives us a writable buffer of `cap` bytes.
     unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), out, length) };
     length
@@ -113,25 +160,35 @@ extern "C" fn menu_click(_user: *mut c_void, index: usize) {
     if let Some(position) = disabled.iter().position(|entry| entry == &name) {
         disabled.remove(position);
     } else {
-        disabled.push(name);
+        disabled.push(name.clone());
     }
 
-    disabled.sort();
-    disabled.dedup();
+    match save_disabled_mods(&disabled) {
+        Ok(()) => eprintln!("[NexusLoad] {name}: настройка сохранена. Перезапусти игру."),
+        Err(error) => eprintln!("[NexusLoad] не удалось сохранить {DISABLED_FILE}: {error}"),
+    }
+}
 
-    if let Err(error) = fs::write(DISABLED_FILE, disabled.join("\n")) {
-        eprintln!("[NexusLoad] Не удалось сохранить {DISABLED_FILE}: {error}");
+fn valid_delta_time(dt: f32) -> f32 {
+    if dt.is_finite() {
+        dt.max(0.0)
     } else {
-        eprintln!("[NexusLoad] Настройка сохранена. Перезапусти игру.");
+        0.0
     }
 }
 
 extern "C" fn mod_tick(_user: *mut c_void, host: *const Host, dt: f32) {
+    if host.is_null() {
+        eprintln!("[NexusLoad] MRE передала null Host в tick callback.");
+        return;
+    }
+
     let Ok(mut mods) = MODS.lock() else {
-        eprintln!("[NexusLoad] Не удалось получить блокировку списка модов.");
+        eprintln!("[NexusLoad] не удалось получить блокировку списка модов.");
         return;
     };
 
+    let dt = valid_delta_time(dt);
     for current in mods.iter_mut() {
         // SAFETY: MRE owns Host and keeps it valid until this callback returns.
         unsafe {
@@ -154,8 +211,13 @@ extern "C" fn mod_event(
     z: i32,
     block: u8,
 ) {
+    if host.is_null() {
+        eprintln!("[NexusLoad] MRE передала null Host в event callback.");
+        return;
+    }
+
     let Ok(mods) = MODS.lock() else {
-        eprintln!("[NexusLoad] Не удалось получить блокировку списка модов.");
+        eprintln!("[NexusLoad] не удалось получить блокировку списка модов.");
         return;
     };
 
@@ -198,7 +260,14 @@ unsafe fn open_mod(path: &Path) -> Result<LoadedMod, String> {
         .ok()
         .map(|symbol| *symbol);
 
+    let name = path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("unknown")
+        .to_owned();
+
     Ok(LoadedMod {
+        name,
         init,
         tick,
         event,
@@ -219,7 +288,7 @@ fn load_mods() -> Result<(), String> {
         // SAFETY: the user placed this native library in mods/.
         match unsafe { open_mod(&path) } {
             Ok(plugin) => {
-                println!("[NexusLoad] мод загружен: {name}");
+                println!("[NexusLoad] мод загружен: {}", plugin.name);
                 MODS.lock()
                     .map_err(|_| "повреждена блокировка списка модов")?
                     .push(plugin);
@@ -237,8 +306,6 @@ fn load_mods() -> Result<(), String> {
 }
 
 fn run(game_path: &str) -> Result<i32, String> {
-    load_mods()?;
-
     let path = Path::new(game_path);
     if !path.is_file() {
         return Err(format!("файл игровой библиотеки не найден: {}", path.display()));
@@ -253,9 +320,19 @@ fn run(game_path: &str) -> Result<i32, String> {
     let extend: libloading::Symbol<ExtendFn> = unsafe { game.get(b"mre_extend") }
         .map_err(|error| {
             format!(
-                "MRE DLL не экспортирует mre_extend ({error}).                  Проверь pub use extension::mre_extend в crates/client/src/lib.rs                  и пересобери MRE."
+                "MRE DLL не экспортирует mre_extend ({error}).\n\
+                 Проверь pub use extension::mre_extend в crates/client/src/lib.rs\n\
+                 и пересобери MRE."
             )
         })?;
+
+    // Resolve mre_main before registering the extension. This avoids leaving
+    // a partially registered callback if the game DLL is incompatible.
+    // SAFETY: mre_main is MRE's documented C entry point.
+    let main: libloading::Symbol<MainFn> = unsafe { game.get(b"mre_main") }
+        .map_err(|error| format!("MRE DLL не экспортирует mre_main: {error}"))?;
+
+    load_mods()?;
 
     let extension = Extension {
         abi: ABI,
@@ -276,9 +353,6 @@ fn run(game_path: &str) -> Result<i32, String> {
     println!("[NexusLoad] расширение зарегистрировано в MRE");
 
     // SAFETY: mre_main is MRE's documented C entry point.
-    let main: libloading::Symbol<MainFn> = unsafe { game.get(b"mre_main") }
-        .map_err(|error| format!("MRE DLL не экспортирует mre_main: {error}"))?;
-
     Ok(main())
 }
 
@@ -313,5 +387,42 @@ pub unsafe extern "C" fn loader_main(path: *const u8, len: usize) -> i32 {
             eprintln!("[NexusLoad] внутренняя ошибка загрузчика (panic)");
             2
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_output_never_splits_utf8() {
+        let text = "ёж";
+        let mut output = [0_u8; 1];
+        let length = unsafe { write_text(text, output.as_mut_ptr(), output.len()) };
+        assert_eq!(length, 0);
+    }
+
+    #[test]
+    fn text_output_keeps_complete_utf8_characters() {
+        let text = "ёж";
+        let mut output = [0_u8; 3];
+        let length = unsafe { write_text(text, output.as_mut_ptr(), output.len()) };
+        assert_eq!(std::str::from_utf8(&output[..length]).unwrap(), "ё");
+    }
+
+    #[test]
+    fn disabled_file_parser_ignores_comments_and_duplicates() {
+        assert_eq!(
+            parse_disabled("# generated\nalpha\n\nbeta\nalpha\n"),
+            vec!["alpha".to_owned(), "beta".to_owned()]
+        );
+    }
+
+    #[test]
+    fn invalid_delta_time_is_sanitized() {
+        assert_eq!(valid_delta_time(f32::NAN), 0.0);
+        assert_eq!(valid_delta_time(f32::INFINITY), 0.0);
+        assert_eq!(valid_delta_time(-1.0), 0.0);
+        assert_eq!(valid_delta_time(0.05), 0.05);
     }
 }

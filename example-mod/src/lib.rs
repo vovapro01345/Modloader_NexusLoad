@@ -1,8 +1,8 @@
-//! Example NexusLoad plugin: greet on world entry and award two sticks when wood is broken.
-use mc_api::{Host, ABI, EVENT_BREAK};
+//! Example NexusLoad plugin showing the safe API facade.
+use mc_api::{BlockEvent, EventKind, Host, ABI};
 
-const WOOD: u8 = 5;
-const STICK: u8 = 16;
+const WOOD_BLOCK: u8 = 5;
+const STICK_ITEM: u8 = 16;
 
 #[no_mangle]
 pub extern "C" fn nexus_abi() -> u32 {
@@ -11,11 +11,38 @@ pub extern "C" fn nexus_abi() -> u32 {
 
 /// # Safety
 /// MRE provides a valid Host pointer for the duration of this callback.
+/// The pointer must not be stored or used from another thread.
 #[no_mangle]
 pub unsafe extern "C" fn nexus_init(host: *const Host) {
-    if let Some(host) = unsafe { host.as_ref() } {
-        host.show("NEXUSLOAD: EXAMPLE MOD LOADED");
-    }
+    let Some(host) = (unsafe { host.as_ref() }) else {
+        return;
+    };
+
+    let api = host.api();
+    let position = api.player().position();
+    api.message(&format!(
+        "NexusLoad example ready | player: {:.1}, {:.1}, {:.1}",
+        position.x, position.y, position.z
+    ));
+}
+
+/// # Safety
+/// MRE provides a valid Host pointer for the duration of this callback.
+#[no_mangle]
+pub unsafe extern "C" fn nexus_tick(host: *const Host, _dt: f32) {
+    let Some(host) = (unsafe { host.as_ref() }) else {
+        return;
+    };
+
+    // Demonstrate a world query through the high-level API.
+    let api = host.api();
+    let player = api.player().position();
+    let feet = mc_api::BlockPos::new(
+        player.x.floor() as i32,
+        player.y.floor() as i32,
+        player.z.floor() as i32,
+    );
+    let _block_below_player = api.world().get_block_id(feet);
 }
 
 /// # Safety
@@ -24,13 +51,21 @@ pub unsafe extern "C" fn nexus_init(host: *const Host) {
 pub unsafe extern "C" fn nexus_event(
     host: *const Host,
     kind: u32,
-    _x: i32,
-    _y: i32,
-    _z: i32,
-    block: u8,
+    x: i32,
+    y: i32,
+    z: i32,
+    block_id: u8,
 ) {
-    if let (Some(host), EVENT_BREAK, WOOD) = (unsafe { host.as_ref() }, kind, block) {
-        (host.give)(host.ctx, STICK, 2);
-        host.show("BONUS: 2 STICKS");
+    let (Some(host), Some(event)) = (
+        unsafe { host.as_ref() },
+        BlockEvent::from_raw(kind, x, y, z, block_id),
+    ) else {
+        return;
+    };
+
+    if event.kind == EventKind::BlockBreak && event.block_id == WOOD_BLOCK {
+        let api = host.api();
+        api.inventory().give(STICK_ITEM, 2);
+        api.message("Example mod: +2 sticks");
     }
 }
